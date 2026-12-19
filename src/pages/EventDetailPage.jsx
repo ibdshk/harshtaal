@@ -1,196 +1,254 @@
-import { useState, useEffect } from "react";
-import { motion } from "motion/react";
+import { motion, useReducedMotion } from "motion/react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import { getEventById } from "../data/eventsData";
+import EventImage from "../components/EventImage";
 
+/* navy #080B16 · surface #0D1224 · ink #070A12 · ivory #F5E9CF
+   gold #D8B477 / muted #A98B59 · vermilion #E74747 · blue-grey #9AA8BD */
 
+const FALLBACK_BG =
+  "https://res.cloudinary.com/fnwlsbqw/image/upload/v1792402365/Starlit_Sakura_Castle_by_the_Torii_Gate.png";
 
+const FONT_JP = { fontFamily: "'Noto Sans JP', sans-serif" };
+const FONT_SERIF = { fontFamily: "'Cormorant Garamond', serif" };
 
+const hasUsableImage = (event) =>
+  Boolean(event.image && !event.image.includes("_club"));
 
+function Diamond({ className = "" }) {
+  return (
+    <span
+      aria-hidden
+      className={`inline-block h-1.5 w-1.5 rotate-45 bg-[#D8B477] ${className}`}
+    />
+  );
+}
 
+function EmptyState({ title, onBack }) {
+  return (
+    <div className="flex min-h-[80vh] flex-col items-center justify-center bg-[#080B16] px-6 text-center">
+      <h2
+        className="mb-6 text-3xl font-semibold uppercase tracking-wide text-[#F5E9CF]"
+        style={FONT_SERIF}
+      >
+        {title}
+      </h2>
+      <button
+        type="button"
+        onClick={onBack}
+        style={FONT_JP}
+        className="min-h-[44px] rounded-full border border-[#D8B477]/60 bg-[#0D1224] px-7 text-xs font-semibold uppercase tracking-[0.2em] text-[#F5E9CF] transition-colors duration-300 hover:border-[#D8B477] hover:bg-[#D8B477]/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D8B477]"
+      >
+        Go to Events
+      </button>
+    </div>
+  );
+}
 
 export function EventDetailPage({ eventId, onBack, onNavigateToTickets }) {
-  const [scrollY, setScrollY] = useState(0);
+  const reduceMotion = useReducedMotion();
 
-  useEffect(() => {
-    const handleScroll = () => {
-      setScrollY(window.scrollY);
-    };
-    window.addEventListener("scroll", handleScroll, { passive: true });
-    return () => window.removeEventListener("scroll", handleScroll);
-  }, []);
-
-  const scrollProgress = Math.min(scrollY / 300, 1);
-
-  if (!eventId) {
-    return (
-      <div className="min-h-[80vh] flex flex-col items-center justify-center text-center px-6">
-        <h2 className="text-white text-2xl font-bold mb-4">No Event Selected</h2>
-        <button onClick={onBack} className="px-6 py-2 bg-[#c62828] text-white rounded-full text-sm font-semibold uppercase tracking-widest">
-          Go to Events
-        </button>
-      </div>);
-
-  }
+  if (!eventId) return <EmptyState title="No Event Selected" onBack={onBack} />;
 
   const event = getEventById(eventId);
+  if (!event) return <EmptyState title="Event Not Found" onBack={onBack} />;
 
-  if (!event) {
-    return (
-      <div className="min-h-[80vh] flex flex-col items-center justify-center text-center px-6">
-        <h2 className="text-white text-2xl font-bold mb-4">Event Not Found</h2>
-        <button onClick={onBack} className="px-6 py-2 bg-[#c62828] text-white rounded-full text-sm font-semibold uppercase tracking-widest">
-          Go to Events
-        </button>
-      </div>);
+  const rules = Array.isArray(event.rules) ? event.rules : [];
 
-  }
+  const enter = (delay) =>
+    reduceMotion
+      ? {}
+      : {
+          initial: { opacity: 0, y: 18 },
+          animate: { opacity: 1, y: 0 },
+          transition: { duration: 0.6, delay, ease: "easeOut" },
+        };
+
+  const meta = [
+    { label: "Date & Time", value: event.time },
+    { label: "Venue", value: event.venue },
+    { label: "Prize Pool", value: event.prize, accent: true },
+  ];
 
   return (
-    <div className="relative min-h-screen bg-[#0e100f] text-stone-200 overflow-x-hidden">
-      
-      <div className="absolute top-0 left-0 right-0 h-[600px] overflow-hidden pointer-events-none z-0">
+    <div className="relative min-h-screen overflow-x-hidden bg-[#080B16] text-[#F5E9CF]">
+      {/* ---------- Cinematic backdrop ---------- */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-x-0 top-0 z-0 h-[560px] overflow-hidden"
+      >
         <div
-        className="absolute inset-0 bg-cover bg-center transition-all duration-75 ease-out scale-120"
-        style={{
-          backgroundImage: `url('${event.image && !event.image.includes("_club") ? event.image : "https://res.cloudinary.com/db69ffwwa/image/upload/v1780758917/ContactPage_jmrhei.png"}')`,
-          filter: `grayscale(${scrollProgress * 100}%) contrast(1.15) blur(${event.image && !event.image.includes("_club") ? "3px" : "0px"})`,
-          WebkitFilter: `grayscale(${scrollProgress * 100}%) contrast(1.15) blur(${event.image && !event.image.includes("_club") ? "3px" : "0px"})`,
-        }} />
-
-        
-        <div
-        className="absolute inset-x-0 bottom-0 h-72 pointer-events-none z-10"
-        style={{
-          backdropFilter: "blur(12px)",
-          WebkitBackdropFilter: "blur(12px)",
-          maskImage: "linear-gradient(to top, black 0%, transparent 100%)",
-          WebkitMaskImage: "linear-gradient(to top, black 0%, transparent 100%)"
-        }} />
-
-        
-        <div className="absolute inset-0 bg-gradient-to-b from-[#0e100f]/40 via-[#0e100f]/60 to-[#0e100f] z-10" />
-        
-        <div className="absolute bottom-0 left-0 right-0 h-48 bg-gradient-to-t from-[#0e100f] to-transparent z-20 pointer-events-none" />
+          className="absolute inset-0 bg-cover bg-no-repeat bg-[position:75%_30%]"
+          style={{ backgroundImage: `url('${FALLBACK_BG}')` }}
+        />
+        {hasUsableImage(event) && (
+          <EventImage
+            src={event.image}
+            loading="eager"
+            className="absolute inset-0 h-full w-full object-cover object-center"
+          />
+        )}
+        <div className="absolute inset-0 bg-[#080B16]/45" />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#080B16]/90 via-[#080B16]/45 to-[#080B16]/10" />
+        <div className="absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-[#080B16]/70 to-transparent" />
+        <div className="absolute inset-x-0 bottom-0 h-64 bg-gradient-to-t from-[#080B16] to-transparent" />
       </div>
 
-      
-      <div className="relative z-10 max-w-4xl mx-auto px-6 pt-36 pb-32">
-        
+      <div className="relative z-10 mx-auto max-w-5xl px-6 pb-28 pt-32 md:pt-36">
+        {/* ---------- Back ---------- */}
         <motion.button
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        onClick={onBack}
-        className="group flex items-center gap-2 text-stone-400 hover:text-[#c62828] transition-colors duration-300 text-xs tracking-[0.15em] uppercase font-bold mb-10 cursor-pointer"
-        style={{ fontFamily: "'Noto Sans JP', sans-serif" }}>
-
-          <span className="text-sm group-hover:-translate-x-1.5 transition-transform duration-300">←</span>
-          <span>Back to Events</span>
+          type="button"
+          initial={reduceMotion ? false : { opacity: 0 }}
+          animate={{ opacity: 1 }}
+          onClick={onBack}
+          style={FONT_JP}
+          className="group mb-10 inline-flex min-h-[44px] items-center gap-2 rounded-full text-xs font-semibold uppercase tracking-[0.18em] text-[#F5E9CF]/80 transition-colors duration-300 hover:text-[#D8B477] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D8B477] focus-visible:ring-offset-2 focus-visible:ring-offset-[#080B16]"
+        >
+          <ArrowLeft
+            size={16}
+            aria-hidden
+            className="transition-transform duration-300 group-hover:-translate-x-1.5 motion-reduce:transition-none motion-reduce:group-hover:translate-x-0"
+          />
+          Back to Events
         </motion.button>
 
-        
-        <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.6 }}
-        className="mb-12 flex flex-col justify-start border-l-2 border-[#c62828] pl-6">
-
-          <span className="text-[10px] text-stone-500/80 font-semibold uppercase tracking-[0.4em] mb-2" style={{ fontFamily: "'Noto Sans JP', sans-serif" }}>
+        {/* ---------- Title ---------- */}
+        <motion.header {...enter(0.05)} className="mb-12 max-w-3xl">
+          <p
+            className="mb-4 flex items-center gap-3 text-[11px] font-medium uppercase tracking-[0.35em] text-[#D8B477]"
+            style={FONT_JP}
+          >
+            <span aria-hidden className="h-px w-6 bg-[#D8B477]/60" />
             詳細 | Event Details
-          </span>
+          </p>
           <h1
-          className="text-white mb-4 leading-none font-extrabold font-sans uppercase tracking-wide"
-          style={{ fontFamily: "'Josefin Sans', sans-serif", fontSize: "clamp(2.5rem, 5vw, 4.5rem)" }}>
-
+            className="break-words font-semibold uppercase leading-[1] tracking-[0.03em] text-[#F5E9CF] [text-shadow:0_2px_28px_rgba(8,11,22,0.8)]"
+            style={{ ...FONT_SERIF, fontSize: "clamp(2.5rem, 6vw, 4.75rem)" }}
+          >
             {event.title}
           </h1>
-          <p className="text-stone-400 leading-relaxed text-md font-light max-w-2xl" style={{ fontFamily: "'Noto Sans JP', sans-serif" }}>
-            {event.tagline}
-          </p>
-        </motion.div>
+          <span aria-hidden className="mt-5 block h-[3px] w-14 bg-[#E74747]" />
+          {event.tagline && (
+            <p
+              className="mt-5 max-w-xl text-base font-light leading-relaxed text-[#F5E9CF]/80 [text-shadow:0_1px_14px_rgba(8,11,22,0.9)]"
+              style={FONT_JP}
+            >
+              {event.tagline}
+            </p>
+          )}
+        </motion.header>
 
-        
-        <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.15, duration: 0.6 }}
-        className="grid sm:grid-cols-3 gap-6 p-8 bg-[#121413]/60 border border-white/5 rounded-3xl backdrop-blur-xl mb-12">
+        {/* ---------- Metadata panel ---------- */}
+        <motion.section
+          {...enter(0.15)}
+          aria-label="Event details"
+          className="relative mb-12 grid gap-6 rounded-md border border-[#A98B59]/45 bg-[#0D1224]/85 p-7 shadow-[0_16px_40px_rgba(4,6,14,0.5)] sm:grid-cols-3 sm:gap-0 sm:p-8 sm:backdrop-blur-md"
+        >
+          <span
+            aria-hidden
+            className="pointer-events-none absolute inset-1.5 rounded-[3px] border border-[#D8B477]/15"
+          />
+          {meta.map((m, i) => (
+            <div
+              key={m.label}
+              className={`relative min-w-0 sm:px-6 ${i > 0 ? "sm:border-l sm:border-[#D8B477]/20" : "sm:pl-0"}`}
+            >
+              <dl>
+                <dt
+                  className="mb-2 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.22em] text-[#9AA8BD]"
+                  style={FONT_JP}
+                >
+                  <Diamond />
+                  {m.label}
+                </dt>
+                <dd
+                  className={`break-words text-xl font-semibold uppercase leading-snug tracking-wide md:text-2xl ${
+                    m.accent ? "text-[#D8B477]" : "text-[#F5E9CF]"
+                  }`}
+                  style={FONT_SERIF}
+                >
+                  {m.value || "TBA"}
+                </dd>
+              </dl>
+            </div>
+          ))}
+        </motion.section>
 
-          <div>
-            <span className="text-stone-500/80 text-[9px] tracking-widest uppercase font-bold block mb-1.5" style={{ fontFamily: "'Noto Sans JP', sans-serif" }}>
-              Date & Time
-            </span>
-            <span className="text-white text-lg md:text-xl font-extrabold font-sans uppercase tracking-wide block" style={{ fontFamily: "'Josefin Sans', sans-serif" }}>
-              {event.time}
-            </span>
-          </div>
-          <div>
-            <span className="text-stone-500/80 text-[9px] tracking-widest uppercase font-bold block mb-1.5" style={{ fontFamily: "'Noto Sans JP', sans-serif" }}>
-              Venue
-            </span>
-            <span className="text-white text-lg md:text-xl font-extrabold font-sans uppercase tracking-wide block" style={{ fontFamily: "'Josefin Sans', sans-serif" }}>
-              {event.venue}
-            </span>
-          </div>
-          <div>
-            <span className="text-stone-500/80 text-[9px] tracking-widest uppercase font-bold block mb-1.5" style={{ fontFamily: "'Noto Sans JP', sans-serif" }}>
-              Prize Pool
-            </span>
-            <span className="text-[#c62828] text-lg md:text-xl font-extrabold font-sans uppercase tracking-wide block animate-pulse" style={{ fontFamily: "'Josefin Sans', sans-serif" }}>
-              {event.prize}
-            </span>
-          </div>
-        </motion.div>
+        {/* ---------- Rules + Participate ---------- */}
+        <div className="grid items-start gap-10 md:grid-cols-3">
+          <motion.section {...enter(0.25)} className="md:col-span-2">
+            <h2
+              className="mb-6 flex items-center gap-3 border-b border-[#D8B477]/20 pb-3 text-2xl font-semibold uppercase tracking-wide text-[#F5E9CF]"
+              style={FONT_SERIF}
+            >
+              Rules &amp; Guidelines
+            </h2>
+            {rules.length === 0 ? (
+              <p className="text-sm text-[#9AA8BD]" style={FONT_JP}>
+                Rules will be announced soon.
+              </p>
+            ) : (
+              <ul className="space-y-4">
+                {rules.map((rule, index) => (
+                  <li
+                    key={index}
+                    className="flex gap-4 text-[15px] font-light leading-relaxed text-[#F5E9CF]/85"
+                    style={FONT_JP}
+                  >
+                    <Diamond className="mt-[9px] shrink-0" />
+                    <span className="min-w-0 break-words">{rule}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </motion.section>
 
-        
-        <div className="grid md:grid-cols-3 gap-10 items-start">
-          
-          <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.3, duration: 0.6 }}
-          className="md:col-span-2 flex flex-col justify-start">
-
-            <h3 className="text-white text-xl font-extrabold font-sans mb-6 pb-2 border-b border-white/5 uppercase tracking-wide" style={{ fontFamily: "'Josefin Sans', sans-serif" }}>
-              Rules & Guidelines
-            </h3>
-            <ul className="space-y-4">
-              {event.rules.map((rule, index) =>
-              <li key={index} className="flex gap-4 text-stone-300 text-[15px] font-light leading-relaxed">
-                  <span className="text-[#c62828] text-xs select-none mt-1">✦</span>
-                  <span style={{ fontFamily: "'Noto Sans JP', sans-serif" }}>{rule}</span>
-                </li>)}
-
-            </ul>
-          </motion.div>
-
-          
-          <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.45, duration: 0.6 }}
-          className="bg-[#121413]/40 border border-white/5 p-8 rounded-3xl flex flex-col justify-between">
-
-            <div>
-              <h4 className="text-white text-lg font-extrabold font-sans mb-3 uppercase tracking-wide" style={{ fontFamily: "'Josefin Sans', sans-serif" }}>
+          <motion.aside
+            {...enter(0.35)}
+            aria-labelledby="participate-heading"
+            className="relative flex flex-col justify-between rounded-md border border-[#D8B477]/55 bg-gradient-to-b from-[#12192F]/95 to-[#0D1224]/95 p-7 shadow-[0_0_0_1px_rgba(216,180,119,0.12),0_16px_40px_rgba(4,6,14,0.5)] md:sticky md:top-28"
+          >
+            <span
+              aria-hidden
+              className="pointer-events-none absolute inset-1.5 rounded-[3px] border border-[#D8B477]/15"
+            />
+            <span
+              aria-hidden
+              className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-[#D8B477] to-transparent"
+            />
+            <div className="relative">
+              <h2
+                id="participate-heading"
+                className="mb-3 text-2xl font-semibold uppercase tracking-wide text-[#F5E9CF]"
+                style={FONT_SERIF}
+              >
                 Participate
-              </h4>
-              <p className="text-stone-400/95 text-xs font-light leading-relaxed mb-6" style={{ fontFamily: "'Noto Sans JP', sans-serif" }}>
-                To register and participate in Harshtal cultural competitions, you will need a valid registration pass.
+              </h2>
+              <p
+                className="mb-7 text-[13px] font-light leading-relaxed text-[#9AA8BD]"
+                style={FONT_JP}
+              >
+                To register and participate in Harshtal cultural competitions,
+                you will need a valid registration pass.
               </p>
             </div>
 
-            <motion.button
-            whileHover={{ scale: 1.01, backgroundColor: "#a01f1f" }}
-            whileTap={{ scale: 0.99 }}
-            onClick={onNavigateToTickets}
-            className="w-full py-4 bg-[#c62828] text-white rounded-xl text-xs tracking-[0.2em] font-bold uppercase transition-colors duration-300 cursor-pointer shadow-lg shadow-red-950/20"
-            style={{ fontFamily: "'Noto Sans JP', sans-serif" }}>
-
+            <button
+              type="button"
+              onClick={onNavigateToTickets}
+              style={FONT_JP}
+              className="group relative inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-full bg-gradient-to-b from-[#E2C28A] to-[#A98B59] px-6 text-xs font-bold uppercase tracking-[0.2em] text-[#070A12] shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_8px_22px_rgba(216,180,119,0.22)] transition-all duration-300 hover:brightness-110 hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.4),0_10px_30px_rgba(216,180,119,0.35)] active:translate-y-px active:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5E9CF] focus-visible:ring-offset-2 focus-visible:ring-offset-[#080B16] motion-reduce:transition-none"
+            >
               Get Entry Pass
-            </motion.button>
-          </motion.div>
+              <ArrowRight
+                size={16}
+                aria-hidden
+                className="transition-transform duration-300 group-hover:translate-x-1 motion-reduce:transition-none motion-reduce:group-hover:translate-x-0"
+              />
+            </button>
+          </motion.aside>
         </div>
       </div>
-    </div>);
-
+    </div>
+  );
 }

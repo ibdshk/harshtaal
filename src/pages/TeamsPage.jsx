@@ -1,200 +1,273 @@
-import { useState, useEffect } from "react";
-import { motion, useMotionValue, useTransform, useSpring } from "motion/react";
-import { Mail, Linkedin, MapPin, Sparkles } from "lucide-react";
-import ImageTrail from "../components/ImageTrail";
+import { useState, useEffect, useRef, useId } from "react";
+import {
+  motion,
+  useReducedMotion,
+  useMotionValue,
+  useSpring,
+} from "motion/react";
+import { Mail, Linkedin } from "lucide-react";
 
 /* ------------------------------------------------------------------ */
-/* Palette tokens for the pagoda frame system                          */
+/* Configuration                                                      */
 /* ------------------------------------------------------------------ */
-const FRAME_NAVY = "#1b3d6d";
-const FRAME_NAVY_LIGHT = "#2a4f85";
-const FRAME_CREAM = "#f3e8d3";
-const FRAME_INK = "#16283f";
-const FRAME_GOLD = "#c9b487";
 
-const getInitialsSvgUrl = (name, bg = FRAME_NAVY) => {
-  const initials = name
+// Replace this one constant to swap the page artwork.
+const TEAMS_BG_URL =
+  "https://res.cloudinary.com/fnwlsbqw/image/upload/v1797581246/Crimson_Moon_Over_the_Misty_Torii.png";
+
+const SAKURA_SVGS = [
+  "https://res.cloudinary.com/db69ffwwa/image/upload/v1780758824/Sakura_1_afhgla.svg",
+  "https://res.cloudinary.com/db69ffwwa/image/upload/v1780758824/Sakura_2_zvr61f.svg",
+  "https://res.cloudinary.com/db69ffwwa/image/upload/v1780758825/Sakura_3_aanapp.svg",
+  "https://res.cloudinary.com/db69ffwwa/image/upload/v1780758826/Sakura_4_il7dmw.svg",
+];
+
+/*
+  Palette (used as Tailwind arbitrary values below)
+  midnight  #081329   atmosphere / panels
+  indigo    #101F45   secondary panels
+  cobalt    #315BCE   ornament + borders
+  mist      #77BDEB   hover / roles
+  sakura    #F49AAE   occasional highlight
+  vermilion #E74748   small focal accents only
+  ivory     #F5EBDD   primary text
+  muted     #B8C5DA   secondary text
+*/
+
+// Static petal config — defined once, so the layer never re-renders.
+const PETALS = [
+  { left: "6%", size: 18, dur: 34, delay: -6, dx: "70px", op: 0.5, src: 0 },
+  { left: "17%", size: 12, dur: 41, delay: -22, dx: "-50px", op: 0.35, src: 2 },
+  { left: "33%", size: 15, dur: 37, delay: -14, dx: "60px", op: 0.4, src: 1 },
+  { left: "52%", size: 11, dur: 45, delay: -30, dx: "-70px", op: 0.3, src: 3 },
+  { left: "68%", size: 17, dur: 36, delay: -9, dx: "55px", op: 0.45, src: 0 },
+  { left: "84%", size: 13, dur: 43, delay: -26, dx: "-60px", op: 0.35, src: 2 },
+  { left: "94%", size: 16, dur: 39, delay: -3, dx: "-45px", op: 0.4, src: 1 },
+];
+
+const PAGE_CSS = `
+@keyframes tp-drift {
+  0%   { transform: translate3d(0,-12vh,0) rotate(0deg); }
+  50%  { transform: translate3d(calc(var(--tp-dx) * .5),55vh,0) rotate(180deg); }
+  100% { transform: translate3d(var(--tp-dx),112vh,0) rotate(360deg); }
+}
+.tp-petal { animation: tp-drift var(--tp-dur) linear var(--tp-delay) infinite; will-change: transform; }
+`;
+
+/* ------------------------------------------------------------------ */
+/* Fallback portraits (themed)                                        */
+/* ------------------------------------------------------------------ */
+const getInitials = (name) =>
+  name
     .split(" ")
     .map((n) => n[0])
     .join("")
     .substring(0, 2)
     .toUpperCase();
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100"><circle cx="50" cy="50" r="50" fill="${bg}" /><text x="50%" y="54%" fill="#ffffff" font-family="'Josefin Sans', sans-serif" font-size="36" font-weight="bold" text-anchor="middle" dominant-baseline="middle" letter-spacing="1">${initials}</text></svg>`;
+
+const getInitialsSvgUrl = (name, bg = "#315BCE") => {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100"><circle cx="50" cy="50" r="50" fill="${bg}" /><text x="50%" y="54%" fill="#F5EBDD" font-family="'Cormorant Garamond', serif" font-size="38" font-weight="bold" text-anchor="middle" dominant-baseline="middle" letter-spacing="1">${getInitials(name)}</text></svg>`;
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 };
 
-const getBigInitialsSvgUrl = (name, bg = FRAME_NAVY) => {
-  const initials = name
-    .split(" ")
-    .map((n) => n[0])
-    .join("")
-    .substring(0, 2)
-    .toUpperCase();
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 500" width="400" height="500"><defs><radialGradient id="grad" cx="50%" cy="50%" r="70%"><stop offset="0%" stop-color="${bg}" stop-opacity="0.9" /><stop offset="100%" stop-color="#0e100f" stop-opacity="0.95" /></radialGradient></defs><rect width="100%" height="100%" fill="url(#grad)" /><circle cx="200" cy="200" r="70" fill="none" stroke="rgba(255,255,255,0.15)" stroke-width="3" /><text x="50%" y="46%" fill="#ffffff" font-family="'Josefin Sans', sans-serif" font-size="70" font-weight="bold" text-anchor="middle" dominant-baseline="middle" letter-spacing="3">${initials}</text></svg>`;
+const getBigInitialsSvgUrl = (name, bg = "#315BCE") => {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 500" width="400" height="500"><defs><radialGradient id="grad" cx="50%" cy="45%" r="75%"><stop offset="0%" stop-color="${bg}" stop-opacity="0.85" /><stop offset="100%" stop-color="#081329" stop-opacity="1" /></radialGradient></defs><rect width="100%" height="100%" fill="url(#grad)" /><circle cx="200" cy="210" r="76" fill="none" stroke="rgba(245,235,221,0.2)" stroke-width="2" /><text x="50%" y="43%" fill="#F5EBDD" font-family="'Cormorant Garamond', serif" font-size="76" font-weight="bold" text-anchor="middle" dominant-baseline="middle" letter-spacing="3">${getInitials(name)}</text></svg>`;
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 };
 
+/* Primary / secondary role lines. roleJp can be blank or a lone space in data. */
+const getRoleLines = ({ club, roleJp, role }) => {
+  const jp = roleJp?.trim();
+  const primary = club ? `${club} Head` : jp || role;
+  const secondary = role && (club || jp) ? role : null;
+  return { primary, secondary };
+};
+
 /* ------------------------------------------------------------------ */
-/* Decorative pieces of the pagoda frame                              */
+/* Decorative pieces (all aria-hidden)                                */
 /* ------------------------------------------------------------------ */
 
-function PagodaRoof({ isHovered }) {
+/* Fret-style corner ornament. Rotate/flip with classes. */
+function CornerOrnament({ className = "" }) {
   return (
     <svg
-      viewBox="0 0 300 90"
-      preserveAspectRatio="none"
-      className="absolute -top-[6%] left-0 w-full h-[16%] z-30 overflow-visible pointer-events-none transition-transform duration-500"
-      style={{
-        transform: isHovered
-          ? "translateY(-3px) scaleX(1.02)"
-          : "translateY(0) scaleX(1)",
-      }}
+      aria-hidden="true"
+      focusable="false"
+      viewBox="0 0 40 40"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.2"
+      strokeLinecap="square"
+      className={className}
     >
-      {/* Finials with springy response */}
-      <path
-        d="M40 58 C10 55 -14 40 -10 20 C-7 5 10 2 22 12 C10 12 4 24 12 34 C2 34 -2 44 6 52 C14 58 28 60 40 58 Z"
-        fill={FRAME_NAVY}
-        stroke={FRAME_CREAM}
-        strokeWidth="1.4"
-      />
-      <path
-        d="M260 58 C290 55 314 40 310 20 C307 5 290 2 278 12 C290 12 296 24 288 34 C298 34 302 44 294 52 C286 58 272 60 260 58 Z"
-        fill={FRAME_NAVY}
-        stroke={FRAME_CREAM}
-        strokeWidth="1.4"
-      />
-      <path
-        d="M18 40 Q22 14 50 10 L250 10 Q278 14 282 40 L282 55 Q150 38 18 55 Z"
-        fill={FRAME_NAVY_LIGHT}
-        stroke={FRAME_CREAM}
-        strokeWidth="1.2"
-      />
-      {Array.from({ length: 13 }).map((_, i) => (
-        <line
-          key={i}
-          x1={30 + i * 19}
-          y1={12}
-          x2={22 + i * 19}
-          y2={38}
-          stroke={FRAME_CREAM}
-          strokeOpacity="0.35"
-          strokeWidth="1"
-        />
-      ))}
-      {Array.from({ length: 10 }).map((_, i) => (
-        <circle
-          key={i}
-          cx={35 + i * 25}
-          cy={52}
-          r={4.2}
-          fill={isHovered ? FRAME_GOLD : FRAME_NAVY}
-          stroke={FRAME_CREAM}
-          strokeWidth="1.3"
-          className="transition-colors duration-300"
-        />
-      ))}
+      <path d="M2 38V2h36" />
+      <path d="M8 38V8h30" opacity="0.55" />
+      <path d="M14 38V14h12v8h-6v7" opacity="0.8" />
+      <circle cx="2" cy="2" r="1.4" fill="currentColor" stroke="none" />
     </svg>
   );
 }
 
-function CloudMotif({ side = "left", isHovered }) {
+/* Thin rule with a vermilion diamond at the centre */
+function DiamondRule({ className = "" }) {
   return (
-    <motion.svg
-      animate={{
-        x: isHovered ? (side === "left" ? -6 : 6) : 0,
-        scale: isHovered ? 1.1 : 1,
-      }}
-      transition={{ type: "spring", stiffness: 300, damping: 20 }}
-      viewBox="0 0 60 90"
-      className={`absolute top-1/2 -translate-y-1/2 w-6 sm:w-7 md:w-8 h-auto z-30 pointer-events-none ${
-        side === "left" ? "-left-[9%] scale-x-[-1]" : "-right-[9%]"
-      }`}
+    <div
+      aria-hidden="true"
+      className={`flex items-center justify-center gap-3 ${className}`}
     >
-      <path
-        d="M32 4 C14 8 6 26 20 32 C6 36 0 54 14 62 C24 66 34 58 30 48 C42 54 56 44 47 31 C57 27 52 10 37 14 C40 8 37 4 32 4 Z"
-        fill={isHovered ? FRAME_NAVY_LIGHT : FRAME_NAVY}
-        stroke={FRAME_CREAM}
-        strokeWidth="1.6"
-        className="transition-colors duration-300"
-      />
-    </motion.svg>
+      <span className="h-px w-16 sm:w-24 bg-gradient-to-r from-transparent to-[#E74748]/70" />
+      <span className="h-1.5 w-1.5 rotate-45 bg-[#E74748]" />
+      <span className="h-px w-16 sm:w-24 bg-gradient-to-l from-transparent to-[#E74748]/70" />
+    </div>
   );
 }
 
-function InnerCorner({ position }) {
-  const base =
-    "absolute w-4 h-4 sm:w-5 sm:h-5 z-30 pointer-events-none transition-all duration-300";
-  const styles = {
-    tl: "top-[16%] left-[7%] border-t-2 border-l-2 rounded-tl-md",
-    tr: "top-[16%] right-[7%] border-t-2 border-r-2 rounded-tr-md",
-    bl: "bottom-[22%] left-[7%] border-b-2 border-l-2 rounded-bl-md",
-    br: "bottom-[22%] right-[7%] border-b-2 border-r-2 rounded-br-md",
-  };
-  return (
-    <span
-      className={`${base} ${styles[position]}`}
-      style={{ borderColor: FRAME_CREAM }}
-    />
-  );
-}
+/* Moon-inspired ring + vertical label + hanko seal with a thank-you note */
+function HankoSeal() {
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef(null);
+  const popId = useId();
 
-function MountainMotif() {
-  return (
-    <svg
-      viewBox="0 0 120 60"
-      className="absolute bottom-2 right-3 w-16 sm:w-20 h-auto opacity-70 pointer-events-none"
-    >
-      <path
-        d="M10 46 Q25 40 38 46 T66 46 T94 46 T118 46"
-        fill="none"
-        stroke={FRAME_NAVY}
-        strokeWidth="1.3"
-      />
-      <path
-        d="M4 50 Q30 44 55 50 T110 50"
-        fill="none"
-        stroke={FRAME_NAVY}
-        strokeWidth="1"
-        opacity="0.6"
-      />
-      <path
-        d="M55 46 L70 20 L80 32 L95 12 L112 46 Z"
-        fill="none"
-        stroke={FRAME_NAVY}
-        strokeWidth="1.3"
-      />
-    </svg>
-  );
-}
+  useEffect(() => {
+    if (!open) return undefined;
+    const onDown = (e) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target))
+        setOpen(false);
+    };
+    const onKey = (e) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
 
-function SmallCloud() {
   return (
-    <svg
-      viewBox="0 0 60 30"
-      className="absolute top-3 right-3 w-10 sm:w-12 h-auto opacity-70 pointer-events-none"
-    >
-      <path
-        d="M8 22 Q2 22 2 16 Q2 10 9 11 Q10 4 18 5 Q26 -1 32 6 Q40 4 41 12 Q48 12 48 18 Q48 22 42 22 Z"
-        fill="none"
-        stroke={FRAME_NAVY}
-        strokeWidth="1.3"
-      />
-    </svg>
-  );
-}
-
-function DiamondDivider() {
-  return (
-    <div className="relative flex flex-col items-center justify-between h-full py-1 w-3 flex-shrink-0">
-      <span
-        className="absolute top-1 bottom-1 left-1/2 -translate-x-1/2 w-px"
-        style={{ backgroundColor: FRAME_GOLD }}
-      />
-      {[0, 1, 2].map((i) => (
+    <div ref={wrapRef} className="relative">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={popId}
+        aria-label="Hanko seal: a note of thanks"
+        onClick={() => setOpen((v) => !v)}
+        className="grid h-11 w-11 place-items-center rounded-[3px] bg-[#E74748] shadow-[0_6px_18px_rgba(231,71,72,0.28)] transition-transform duration-300 hover:-rotate-3 hover:scale-105 active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F5EBDD]"
+      >
         <span
+          aria-hidden="true"
+          className="grid h-9 w-9 place-items-center border border-[#F5EBDD]/50 text-xl leading-none text-[#F5EBDD]"
+          style={{ fontFamily: "'Noto Serif JP', 'Noto Sans JP', serif" }}
+        >
+          華
+        </span>
+      </button>
+
+      {open && (
+        <div
+          id={popId}
+          role="status"
+          className="absolute right-0 top-full z-30 mt-3 w-[min(14rem,80vw)] border border-[#315BCE]/60 bg-[#081329]/95 p-3 text-center shadow-[0_14px_30px_rgba(0,0,0,0.5)] backdrop-blur-md"
+        >
+          <p
+            className="text-xs tracking-[0.3em] text-[#E74748]"
+            style={{ fontFamily: "'Noto Sans JP', sans-serif" }}
+          >
+            ありがとう
+          </p>
+          <p
+            className="mt-1 text-[13px] leading-snug text-[#F5EBDD]"
+            style={{ fontFamily: "'Noto Sans JP', sans-serif" }}
+          >
+            Thank you for stopping by. From all of us at HarshTal.
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function HeroMoonMark() {
+  return (
+    <div className="flex items-start justify-center gap-3">
+      <div className="relative grid h-32 w-32 sm:h-36 sm:w-36 place-items-center rounded-full border border-[#77BDEB]/55 shadow-[0_0_30px_-8px_rgba(119,189,235,0.45)]">
+        <span
+          aria-hidden="true"
+          className="absolute inset-1.5 rounded-full border border-[#F5EBDD]/20"
+        />
+        <p
+          className="px-5 text-center text-base sm:text-lg leading-snug text-[#F5EBDD]"
+          style={{ fontFamily: "'Cormorant Garamond', serif" }}
+        >
+          Different minds, same vision.
+        </p>
+      </div>
+      <div className="flex flex-col items-center gap-3">
+        <span
+          aria-hidden="true"
+          className="text-sm tracking-[0.3em] text-[#E74748]"
+          style={{
+            writingMode: "vertical-rl",
+            fontFamily: "'Noto Sans JP', sans-serif",
+          }}
+        >
+          共に創る
+        </span>
+        <HankoSeal />
+      </div>
+    </div>
+  );
+}
+
+/* Fixed artwork + readability gradients + whisper-light vignette and grain */
+function PageBackground() {
+  return (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
+    >
+      <div
+        className="absolute inset-0 bg-cover bg-no-repeat bg-[position:36%_top] md:bg-[position:center_top]"
+        style={{ backgroundImage: `url('${TEAMS_BG_URL}')` }}
+      />
+      <div className="absolute inset-0 bg-gradient-to-b from-[#081329]/25 via-[#081329]/40 to-[#081329]/80" />
+      <div className="absolute inset-0 [background:radial-gradient(ellipse_at_50%_30%,transparent_45%,rgba(8,19,41,0.5)_100%)]" />
+      <div
+        className="absolute inset-0 opacity-[0.045] mix-blend-overlay"
+        style={{
+          backgroundImage:
+            "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>\")",
+        }}
+      />
+    </div>
+  );
+}
+
+/* A handful of slow petals; pure CSS animation, hidden for reduced motion */
+function Petals() {
+  return (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none fixed inset-0 z-[1] overflow-hidden motion-reduce:hidden"
+    >
+      {PETALS.map((p, i) => (
+        <img
           key={i}
-          className="relative w-2 h-2 rotate-45 z-10"
-          style={{ backgroundColor: FRAME_NAVY }}
+          src={SAKURA_SVGS[p.src]}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          className="tp-petal absolute top-0"
+          style={{
+            left: p.left,
+            width: p.size,
+            height: p.size,
+            opacity: p.op,
+            "--tp-dx": p.dx,
+            "--tp-dur": `${p.dur}s`,
+            "--tp-delay": `${p.delay}s`,
+          }}
         />
       ))}
     </div>
@@ -202,7 +275,104 @@ function DiamondDivider() {
 }
 
 /* ------------------------------------------------------------------ */
-/* Interactive Architectural Member Frame                             */
+/* Shared interaction pieces                                          */
+/* ------------------------------------------------------------------ */
+
+/* Gentle tilt + lift on mouse hover only; touch gets press feedback */
+function TiltCard({ children, className = "" }) {
+  const reduce = useReducedMotion();
+  const rx = useMotionValue(0);
+  const ry = useMotionValue(0);
+  const srx = useSpring(rx, { stiffness: 180, damping: 22 });
+  const sry = useSpring(ry, { stiffness: 180, damping: 22 });
+
+  const onMove = (e) => {
+    if (reduce || e.pointerType !== "mouse") return;
+    const r = e.currentTarget.getBoundingClientRect();
+    const px = (e.clientX - r.left) / r.width - 0.5;
+    const py = (e.clientY - r.top) / r.height - 0.5;
+    ry.set(px * 4); // max ±2deg
+    rx.set(-py * 4);
+  };
+  const reset = () => {
+    rx.set(0);
+    ry.set(0);
+  };
+
+  return (
+    <motion.div
+      className={className}
+      style={{ rotateX: srx, rotateY: sry, transformPerspective: 900 }}
+      whileHover={reduce ? undefined : { y: -6 }}
+      whileTap={{ scale: 0.985 }}
+      transition={{ duration: 0.35, ease: "easeOut" }}
+      onPointerMove={onMove}
+      onPointerLeave={reset}
+    >
+      {children}
+    </motion.div>
+  );
+}
+
+const pillBase =
+  "inline-flex items-center rounded-full border border-[#315BCE]/45 bg-[#101F45]/70 text-[#B8C5DA] transition-colors duration-300 hover:border-[#77BDEB] hover:text-[#F5EBDD] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F5EBDD]";
+
+/* Contact row — only renders links that actually exist in the data */
+function MemberLinks({ name, email, linkedin, twitter, className = "" }) {
+  if (!email && !linkedin && !twitter) return null;
+  return (
+    <div
+      className={`flex flex-wrap items-center justify-center gap-2 ${className}`}
+    >
+      {email && (
+        <a
+          href={`mailto:${email}`}
+          aria-label={`Email ${name}`}
+          className={`${pillBase} max-w-full min-h-[28px] gap-1.5 px-2.5 py-1 text-[11px] group-hover:text-[#F5EBDD]`}
+        >
+          <Mail size={12} aria-hidden="true" className="shrink-0" />
+          <span className="truncate">{email}</span>
+        </a>
+      )}
+      {linkedin && (
+        <a
+          href={linkedin}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={`LinkedIn: ${name}`}
+          className={`${pillBase} h-7 w-7 justify-center`}
+        >
+          <Linkedin size={13} aria-hidden="true" />
+        </a>
+      )}
+      {twitter && (
+        <a
+          href={twitter}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={`X: ${name}`}
+          className={`${pillBase} h-7 w-7 justify-center`}
+        >
+          <svg
+            aria-hidden="true"
+            width="11"
+            height="11"
+            viewBox="0 0 24 22"
+            fill="none"
+          >
+            <path
+              d="M15.9455 22L10.396 14.0901L3.44886 22H0.509766L9.09209 12.2311L0.509766 0H8.05571L13.286 7.45502L19.8393 0H22.7784L14.5943 9.31648L23.4914 22H15.9455ZM19.2185 19.77H17.2398L4.71811 2.23H6.6971L11.7121 9.25316L12.5793 10.4719L19.2185 19.77Z"
+              fill="currentColor"
+            />
+          </svg>
+        </a>
+      )}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Portrait frame                                                     */
 /* ------------------------------------------------------------------ */
 function ArchitecturalMemberFrame({
   name,
@@ -212,253 +382,142 @@ function ArchitecturalMemberFrame({
   avatarUrl,
   email,
   linkedin,
-  institute = "IIT Dharwad",
+  twitter,
+  focal = "50% 22%",
   isFeatured = false,
+  index = 0,
 }) {
-  const [isHovered, setIsHovered] = useState(false);
+  const reduce = useReducedMotion();
   const placeholderImage = getBigInitialsSvgUrl(name);
-  const designation = club ? `${club} Head` : role || roleJp;
-
-  // Subtle 3D Tilt Values
-  const x = useMotionValue(0);
-  const y = useMotionValue(0);
-  const rotateX = useSpring(useTransform(y, [-100, 100], [8, -8]), {
-    stiffness: 300,
-    damping: 20,
-  });
-  const rotateY = useSpring(useTransform(x, [-100, 100], [-8, 8]), {
-    stiffness: 300,
-    damping: 20,
-  });
-
-  function handleMouseMove(event) {
-    const rect = event.currentTarget.getBoundingClientRect();
-    const centerX = rect.left + rect.width / 2;
-    const centerY = rect.top + rect.height / 2;
-    x.set(event.clientX - centerX);
-    y.set(event.clientY - centerY);
-  }
-
-  function handleMouseLeave() {
-    x.set(0);
-    y.set(0);
-    setIsHovered(false);
-  }
+  const { primary, secondary } = getRoleLines({ club, roleJp, role });
 
   return (
     <motion.div
-      onMouseMove={handleMouseMove}
-      onMouseEnter={() => setIsHovered(true)}
-      onMouseLeave={handleMouseLeave}
-      style={{
-        rotateX,
-        rotateY,
-        transformStyle: "preserve-3d",
-      }}
-      className={`relative w-full cursor-pointer perspective-1000 ${
+      initial={reduce ? false : { opacity: 0, y: 24 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, margin: "-60px" }}
+      transition={{ duration: 0.6, delay: index * 0.08, ease: "easeOut" }}
+      className={`relative w-full mx-auto ${
         isFeatured
-          ? "max-w-[300px] sm:max-w-[340px] md:max-w-[370px] mx-auto z-20"
-          : "max-w-[220px] sm:max-w-[240px] md:max-w-[260px] mx-auto z-10"
+          ? "max-w-[320px] sm:max-w-[380px] lg:max-w-[400px] z-20"
+          : "max-w-[280px] z-10"
       }`}
     >
-      {/* Outer Glow Aura on Hover */}
-      <motion.div
-        animate={{
-          opacity: isHovered ? 0.6 : 0,
-          scale: isHovered ? 1.03 : 0.98,
-        }}
-        className="absolute -inset-2 rounded-2xl bg-gradient-to-r from-amber-600/30 via-sky-600/30 to-amber-600/30 blur-xl pointer-events-none z-0"
-      />
-
-      {/* ---- Photo + Pagoda Shell ---- */}
-      <div
-        className={`relative ${
-          isFeatured
-            ? "h-[19rem] sm:h-[22rem] md:h-[24rem]"
-            : "h-[13rem] sm:h-[14.5rem] md:h-[16rem]"
-        }`}
-      >
-        {/* Pillars */}
+      <TiltCard>
         <div
-          className="absolute top-[13%] bottom-[6%] left-0 w-[9%] z-20 transition-all duration-300"
-          style={{
-            background: isHovered
-              ? `linear-gradient(to bottom, ${FRAME_GOLD}, ${FRAME_NAVY})`
-              : `linear-gradient(to bottom, ${FRAME_NAVY_LIGHT}, ${FRAME_NAVY})`,
-          }}
+          className={`group relative border border-[#315BCE]/50 bg-gradient-to-b from-[#101F45] to-[#081329] p-1.5 transition-[border-color,box-shadow] duration-500 hover:border-[#77BDEB]/80 ${
+            isFeatured
+              ? "shadow-[0_22px_50px_rgba(0,0,0,0.55),0_0_44px_-14px_rgba(49,91,206,0.7)]"
+              : "shadow-[0_16px_36px_rgba(0,0,0,0.5)] hover:shadow-[0_22px_44px_rgba(0,0,0,0.6)]"
+          }`}
         >
-          <div
-            className="absolute inset-y-2 left-1/2 -translate-x-1/2 w-[55%] border-l border-r"
-            style={{ borderColor: "rgba(243,232,211,0.4)" }}
-          />
-        </div>
-        <div
-          className="absolute top-[13%] bottom-[6%] right-0 w-[9%] z-20 transition-all duration-300"
-          style={{
-            background: isHovered
-              ? `linear-gradient(to bottom, ${FRAME_GOLD}, ${FRAME_NAVY})`
-              : `linear-gradient(to bottom, ${FRAME_NAVY_LIGHT}, ${FRAME_NAVY})`,
-          }}
-        >
-          <div
-            className="absolute inset-y-2 left-1/2 -translate-x-1/2 w-[55%] border-l border-r"
-            style={{ borderColor: "rgba(243,232,211,0.4)" }}
-          />
-        </div>
-
-        {/* Photo Cutout */}
-        <div className="absolute top-[13%] bottom-[6%] left-[9%] right-[9%] overflow-hidden bg-[#0e100f]">
-          <motion.img
-            animate={{
-              scale: isHovered ? 1.08 : 1,
-              filter: isHovered
-                ? "grayscale(0%) brightness(1.05)"
-                : "grayscale(15%) brightness(0.95)",
-            }}
-            transition={{ duration: 0.4 }}
-            src={avatarUrl || placeholderImage}
-            alt={name}
-            className="w-full h-full object-cover"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#0e100f]/50 via-transparent to-transparent" />
-        </div>
-
-        {/* Decorative Pagoda Elements */}
-        <PagodaRoof isHovered={isHovered} />
-        <CloudMotif side="left" isHovered={isHovered} />
-        <CloudMotif side="right" isHovered={isHovered} />
-        <InnerCorner position="tl" />
-        <InnerCorner position="tr" />
-        <InnerCorner position="bl" />
-        <InnerCorner position="br" />
-      </div>
-
-      {/* ---- Cream Info Panel ---- */}
-      <motion.div
-        animate={{
-          borderColor: isHovered ? FRAME_GOLD : FRAME_NAVY,
-          boxShadow: isHovered
-            ? "0 12px 30px rgba(0,0,0,0.5)"
-            : "0 4px 10px rgba(0,0,0,0.2)",
-        }}
-        className="relative -mt-1 rounded-b-xl border-2 overflow-hidden px-3 py-2.5 sm:px-4 sm:py-3 transition-colors duration-300"
-        style={{ backgroundColor: FRAME_CREAM }}
-      >
-        {isFeatured && (
+          {/* inset hairline */}
           <span
-            className="flex items-center gap-1 text-[8px] uppercase tracking-[0.25em] font-semibold mb-1"
-            style={{
-              color: FRAME_NAVY,
-              fontFamily: "'Noto Sans JP', sans-serif",
-            }}
-          >
-            <Sparkles size={10} className="text-amber-600 animate-pulse" />
-            統括 | Lead Organizer
-          </span>
-        )}
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-[5px] border border-[#F5EBDD]/10"
+          />
 
-        <SmallCloud />
-        <MountainMotif />
-
-        <div className="flex gap-2.5 relative z-10">
-          <DiamondDivider />
-
-          <div className="flex-1 min-w-0">
-            <h3
-              className={`font-bold uppercase tracking-wide leading-tight transition-colors duration-300 ${
-                isFeatured ? "text-base sm:text-lg" : "text-xs sm:text-sm"
+          {/* corner ornaments — sit on the frame, outside the photo */}
+          {[
+            "-left-px -top-px",
+            "-right-px -top-px scale-x-[-1]",
+            "-bottom-px -left-px scale-y-[-1]",
+            "-bottom-px -right-px scale-[-1]",
+          ].map((pos) => (
+            <CornerOrnament
+              key={pos}
+              className={`pointer-events-none absolute z-30 text-[#315BCE] transition-colors duration-500 group-hover:text-[#77BDEB] ${pos} ${
+                isFeatured ? "h-9 w-9" : "h-7 w-7"
               }`}
-              style={{
-                color: isHovered ? FRAME_NAVY : FRAME_INK,
-                fontFamily: "'Josefin Sans', sans-serif",
-              }}
-            >
-              {name}
-            </h3>
-            {designation && (
-              <p
-                className={`font-medium mt-0.5 ${isFeatured ? "text-[11px]" : "text-[10px]"}`}
-                style={{
-                  color: FRAME_NAVY,
-                  fontFamily: "'Noto Sans JP', sans-serif",
-                }}
-              >
-                {designation}
-              </p>
-            )}
-
-            <div
-              className="my-1.5 h-px w-4/5 transition-all duration-300"
-              style={{ backgroundColor: isHovered ? FRAME_NAVY : FRAME_GOLD }}
             />
+          ))}
+          {/* selective vermilion accents */}
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute left-1/2 -top-[3px] z-30 h-1.5 w-1.5 -translate-x-1/2 rotate-45 bg-[#E74748]"
+          />
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute left-1/2 -bottom-[3px] z-30 h-1.5 w-1.5 -translate-x-1/2 rotate-45 bg-[#E74748]"
+          />
 
-            <div className="flex flex-col gap-1">
-              {email && (
-                <motion.a
-                  whileHover={{ x: 2 }}
-                  href={`mailto:${email}`}
-                  className="flex items-center gap-1.5 text-[9px] sm:text-[10px] hover:underline truncate"
-                  style={{ color: FRAME_INK }}
-                >
-                  <span
-                    className="flex items-center justify-center w-4 h-4 rounded-full border flex-shrink-0 transition-colors"
-                    style={{
-                      borderColor: FRAME_NAVY,
-                      backgroundColor: isHovered
-                        ? "rgba(27,61,109,0.1)"
-                        : "transparent",
-                    }}
-                  >
-                    <Mail size={9} color={FRAME_NAVY} />
-                  </span>
-                  <span className="truncate">{email}</span>
-                </motion.a>
-              )}
-              {linkedin && (
-                <motion.a
-                  whileHover={{ x: 2 }}
-                  href={linkedin}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center gap-1.5 text-[9px] sm:text-[10px] hover:underline truncate"
-                  style={{ color: FRAME_INK }}
-                >
-                  <span
-                    className="flex items-center justify-center w-4 h-4 rounded-full border flex-shrink-0 transition-colors"
-                    style={{
-                      borderColor: FRAME_NAVY,
-                      backgroundColor: isHovered
-                        ? "rgba(27,61,109,0.1)"
-                        : "transparent",
-                    }}
-                  >
-                    <Linkedin size={9} color={FRAME_NAVY} />
-                  </span>
-                  <span className="truncate">LinkedIn</span>
-                </motion.a>
-              )}
-              <div
-                className="flex items-center gap-1.5 text-[9px] sm:text-[10px]"
-                style={{ color: FRAME_INK }}
-              >
+          <div className="relative overflow-hidden bg-[#081329]">
+            {/* portrait */}
+            <div className="relative aspect-[4/5] w-full overflow-hidden">
+              <img
+                src={avatarUrl || placeholderImage}
+                alt={`${name}${role ? `, ${role}` : ""}`}
+                loading={isFeatured ? "eager" : "lazy"}
+                decoding="async"
+                style={{ objectPosition: focal }}
+                className="h-full w-full object-cover saturate-[0.9] transition-all duration-700 ease-out group-hover:scale-105 group-hover:saturate-100"
+              />
+              <div className="absolute inset-0 z-10 bg-gradient-to-t from-[#081329] via-[#081329]/20 to-transparent" />
+              {/* soft sheen on hover */}
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0 -left-1/2 z-20 w-1/2 -translate-x-full skew-x-[-18deg] bg-gradient-to-r from-transparent via-white/10 to-transparent opacity-0 transition-all duration-700 ease-out group-hover:translate-x-[320%] group-hover:opacity-100 motion-reduce:hidden"
+              />
+            </div>
+
+            {/* info panel */}
+            <div className="relative z-20 border-t border-[#315BCE]/30 bg-[#081329] px-3 pb-3 pt-3 text-center sm:px-4 sm:pb-4">
+              {isFeatured && (
                 <span
-                  className="flex items-center justify-center w-4 h-4 rounded-full border flex-shrink-0"
-                  style={{ borderColor: FRAME_NAVY }}
+                  className="mb-1 inline-block text-[10px] font-semibold uppercase tracking-[0.3em] text-[#E74748]"
+                  style={{ fontFamily: "'Noto Sans JP', sans-serif" }}
                 >
-                  <MapPin size={9} color={FRAME_NAVY} />
+                  統括 | Lead Organizer
                 </span>
-                <span className="truncate">{institute}</span>
-              </div>
+              )}
+
+              <h3
+                className={`font-bold uppercase tracking-wider text-[#F5EBDD] ${
+                  isFeatured ? "text-2xl sm:text-3xl" : "text-base sm:text-lg"
+                }`}
+                style={{ fontFamily: "'Cormorant Garamond', serif" }}
+              >
+                {name}
+              </h3>
+
+              {primary && (
+                <p
+                  className={`mt-1 font-medium uppercase tracking-[0.14em] text-[#77BDEB] ${
+                    isFeatured ? "text-xs" : "text-[11px]"
+                  }`}
+                  style={{ fontFamily: "'Noto Sans JP', sans-serif" }}
+                >
+                  {primary}
+                </p>
+              )}
+
+              {secondary && (
+                <p
+                  className="mt-0.5 text-[11px] font-light text-[#B8C5DA]"
+                  style={{ fontFamily: "'Noto Sans JP', sans-serif" }}
+                >
+                  {secondary}
+                </p>
+              )}
+
+              <DiamondRule className="my-2.5 scale-75" />
+
+              <MemberLinks
+                name={name}
+                email={email}
+                linkedin={linkedin}
+                twitter={twitter}
+              />
             </div>
           </div>
         </div>
-      </motion.div>
+      </TiltCard>
     </motion.div>
   );
 }
 
 /* ------------------------------------------------------------------ */
-/* Interactive Secondary Team Card                                    */
+/* Secondary team card (other teams)                                  */
 /* ------------------------------------------------------------------ */
 function TeamMemberCard({
   name,
@@ -466,95 +525,109 @@ function TeamMemberCard({
   club,
   avatarUrl,
   linkedin,
+  twitter,
   email,
-  institute = "IIT Dharwad",
 }) {
   const placeholderImage = getInitialsSvgUrl(name);
 
   return (
-    <motion.div
-      whileHover={{ y: -4, scale: 1.02 }}
-      transition={{ type: "spring", stiffness: 400, damping: 25 }}
-      className="relative border-2 p-3.5 flex items-center gap-4 transition-all duration-300 group w-full rounded-lg cursor-pointer shadow-md hover:shadow-xl"
-      style={{ backgroundColor: FRAME_CREAM, borderColor: FRAME_NAVY }}
-    >
-      <div
-        className="relative w-14 h-14 border-2 flex-shrink-0 overflow-hidden bg-black p-0.5 rounded-full transition-transform duration-300 group-hover:scale-105"
-        style={{ borderColor: FRAME_NAVY }}
-      >
+    <div className="group relative flex w-full items-center gap-4 border border-[#315BCE]/40 bg-[#101F45]/80 p-3.5 backdrop-blur-sm transition-all duration-300 hover:-translate-y-1 hover:border-[#77BDEB]/80 motion-reduce:hover:translate-y-0">
+      <div className="relative h-14 w-14 shrink-0 overflow-hidden border border-[#315BCE]/50 bg-black p-0.5 transition-colors duration-300 group-hover:border-[#77BDEB]">
         <img
           src={avatarUrl || placeholderImage}
           alt={name}
-          className="w-full h-full object-cover rounded-full group-hover:filter-none transition-all duration-300"
+          loading="lazy"
+          decoding="async"
+          className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-110"
         />
       </div>
 
-      <div className="flex-1 min-w-0 flex flex-col justify-center">
-        <h4
-          className="text-sm font-bold truncate uppercase tracking-wide group-hover:text-amber-800 transition-colors"
-          style={{ color: FRAME_INK, fontFamily: "'Josefin Sans', sans-serif" }}
+      <div className="flex min-w-0 flex-1 flex-col justify-center">
+        <h3
+          className="truncate text-base font-bold uppercase tracking-wide text-[#F5EBDD]"
+          style={{ fontFamily: "'Cormorant Garamond', serif" }}
         >
           {name}
-        </h4>
+        </h3>
         <p
-          className="text-xs truncate font-light mt-0.5"
-          style={{
-            color: FRAME_NAVY,
-            fontFamily: "'Noto Sans JP', sans-serif",
-          }}
+          className="mt-0.5 truncate text-xs font-light text-[#B8C5DA]"
+          style={{ fontFamily: "'Noto Sans JP', sans-serif" }}
         >
-          {role} {club && <span className="opacity-70">({club})</span>}
+          {role}{" "}
+          {club && <span className="font-normal text-[#77BDEB]">({club})</span>}
         </p>
-
-        <div className="flex items-center gap-3 mt-1.5 flex-wrap">
-          {email && (
-            <a
-              href={`mailto:${email}`}
-              className="text-[11px] truncate max-w-[140px] hover:underline flex items-center gap-1"
-              style={{ color: FRAME_INK }}
-            >
-              <Mail size={10} color={FRAME_NAVY} />
-              {email}
-            </a>
-          )}
-          <div className="flex items-center gap-2.5 ml-auto">
-            <span
-              className="text-[10px] flex items-center gap-1"
-              style={{ color: FRAME_INK }}
-            >
-              <MapPin size={10} color={FRAME_NAVY} />
-              {institute}
-            </span>
-            <a
-              href={linkedin || "https://linkedin.com"}
-              target="_blank"
-              rel="noopener noreferrer"
-              style={{ color: FRAME_NAVY }}
-              className="hover:scale-125 transition-transform"
-              aria-label={`LinkedIn ${name}`}
-            >
-              <Linkedin size={13} />
-            </a>
-          </div>
-        </div>
+        <MemberLinks
+          name={name}
+          email={email}
+          linkedin={linkedin}
+          twitter={twitter}
+          className="mt-2 !justify-start"
+        />
       </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Section header — bracketed, with a rule that draws outward         */
+/* ------------------------------------------------------------------ */
+function SectionHeader({ title, titleJp }) {
+  const reduce = useReducedMotion();
+  return (
+    <motion.div
+      initial={reduce ? false : { opacity: 0, y: 16 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true }}
+      transition={{ duration: 0.6, ease: "easeOut" }}
+      className="relative mx-auto mb-10 max-w-4xl px-6 pb-2 pt-7 text-center sm:px-12"
+    >
+      {/* top rule + side stubs */}
+      <motion.span
+        aria-hidden="true"
+        initial={reduce ? false : { scaleX: 0 }}
+        whileInView={{ scaleX: 1 }}
+        viewport={{ once: true }}
+        transition={{ duration: 0.9, ease: "easeOut" }}
+        className="absolute inset-x-0 top-0 h-px origin-center bg-gradient-to-r from-[#315BCE]/80 via-[#315BCE] to-[#315BCE]/80"
+      />
+      <span
+        aria-hidden="true"
+        className="absolute left-0 top-0 h-8 w-px bg-[#315BCE]/80"
+      />
+      <span
+        aria-hidden="true"
+        className="absolute right-0 top-0 h-8 w-px bg-[#315BCE]/80"
+      />
+      <CornerOrnament className="absolute -left-px -top-px h-8 w-8 text-[#77BDEB]" />
+      <CornerOrnament className="absolute -right-px -top-px h-8 w-8 scale-x-[-1] text-[#77BDEB]" />
+      <span
+        aria-hidden="true"
+        className="absolute left-1/2 -top-[3px] h-1.5 w-1.5 -translate-x-1/2 rotate-45 bg-[#E74748]"
+      />
+
+      {titleJp && (
+        <span
+          className="block text-[11px] font-semibold uppercase tracking-[0.3em] text-[#E74748]"
+          style={{ fontFamily: "'Noto Sans JP', sans-serif" }}
+        >
+          {titleJp}
+        </span>
+      )}
+      <h2
+        className="mt-1 text-3xl font-bold uppercase tracking-[0.08em] text-[#F5EBDD] sm:text-4xl [text-shadow:0_2px_20px_rgba(8,19,41,0.8)]"
+        style={{ fontFamily: "'Cormorant Garamond', serif" }}
+      >
+        {title}
+      </h2>
     </motion.div>
   );
 }
 
 /* ------------------------------------------------------------------ */
-/* Main Page                                                          */
+/* Page                                                               */
 /* ------------------------------------------------------------------ */
 export function TeamsPage() {
-  const [scrollY, setScrollY] = useState(0);
-
-  useEffect(() => {
-    const handleScroll = () => setScrollY(window.scrollY);
-    window.addEventListener("scroll", handleScroll, { passive: true });
-    return () => window.removeEventListener("scroll", handleScroll);
-  }, []);
-
-  const scrollProgress = Math.min(scrollY / 300, 1);
+  const reduce = useReducedMotion();
 
   const teamSections = [
     {
@@ -564,196 +637,142 @@ export function TeamsPage() {
         {
           name: "Mayank Mishra",
           role: "Overall Coordinator",
+          roleJp: "",
+          avatarInitials: "MM",
           avatarUrl: "/Mayank.jpeg",
           email: "is24bm002@iitdh.ac.in",
-          institute: "IIT Dharwad",
         },
         {
           name: "Ayush Raj",
           role: "Events Head",
+          roleJp: " ",
+          avatarInitials: "AR",
           avatarUrl: "/Ayush.jpeg",
           email: "is24bm003@iitdh.ac.in",
-          institute: "IIT Dharwad",
         },
         {
           name: "Harshit Konda",
           role: "Operations & Logistics Head",
+          roleJp: " ",
+          avatarInitials: "HK",
           avatarUrl: "/Harshit.jpeg",
           email: "mc24bt025@iitdh.ac.in",
-          institute: "IIT Dharwad",
-        },
-        {
-          name: "Shreyas Bhawalkar",
-          role: "Outreach Head",
-          avatarUrl: "/Shreyas.jpeg",
-          email: "me24bt027@iitdh.ac.in",
-          institute: "IIT Dharwad",
         },
         {
           name: "Tushar Hegde",
           role: "Finance Head",
+          roleJp: " ",
+          avatarInitials: "TH",
           avatarUrl: "/Tushar.jpeg",
           email: "ep24bt002@iitdh.ac.in",
-          institute: "IIT Dharwad",
         },
       ],
     },
   ];
 
+  const heroIn = (delay) => ({
+    initial: reduce ? false : { opacity: 0, y: 20 },
+    animate: { opacity: 1, y: 0 },
+    transition: { duration: 0.7, delay, ease: "easeOut" },
+  });
+
   return (
-    <div className="relative min-h-screen bg-[#0e100f] text-stone-200 overflow-x-hidden">
-      <ImageTrail
-        items={[
-          "https://res.cloudinary.com/db69ffwwa/image/upload/v1780758824/Sakura_1_afhgla.svg",
-          "https://res.cloudinary.com/db69ffwwa/image/upload/v1780758824/Sakura_2_zvr61f.svg",
-          "https://res.cloudinary.com/db69ffwwa/image/upload/v1780758825/Sakura_3_aanapp.svg",
-          "https://res.cloudinary.com/db69ffwwa/image/upload/v1780758826/Sakura_4_il7dmw.svg",
-        ]}
-        variant={5}
-        size={15}
-      />
+    <div className="relative min-h-screen overflow-x-clip [clip-path:inset(0)] bg-[#081329] text-[#F5EBDD]">
+      <style>{PAGE_CSS}</style>
+      <PageBackground />
+      <Petals />
 
-      {/* Header Atmosphere Overlay */}
-      <div className="absolute top-0 left-0 right-0 h-[600px] overflow-hidden pointer-events-none z-0">
-        <div
-          className="absolute inset-0 bg-cover bg-center transition-all duration-75 ease-out scale-120"
-          style={{
-            backgroundImage:
-              "url('https://res.cloudinary.com/db69ffwwa/image/upload/v1780758927/TeamsBackground_xxckvv.png')",
-            filter: `grayscale(${scrollProgress * 100}%) contrast(1.15)`,
-            WebkitFilter: `grayscale(${scrollProgress * 100}%) contrast(1.15)`,
-            opacity: 0.35 - scrollProgress * 0.2,
-          }}
-        />
-        <div
-          className="absolute inset-x-0 bottom-0 h-72 pointer-events-none z-10"
-          style={{
-            backdropFilter: "blur(12px)",
-            WebkitBackdropFilter: "blur(12px)",
-            maskImage: "linear-gradient(to top, black 0%, transparent 100%)",
-            WebkitMaskImage:
-              "linear-gradient(to top, black 0%, transparent 100%)",
-          }}
-        />
-        <div className="absolute inset-0 bg-gradient-to-b from-[#0e100f]/40 via-[#0e100f]/60 to-[#0e100f] z-10" />
-      </div>
-
-      {/* Hero Title Block */}
-      <div className="relative pt-36 pb-16 px-6 z-10 text-center max-w-3xl mx-auto">
-        <motion.div
-          initial={{ opacity: 0, y: 30 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 1, ease: "easeOut" }}
-        >
-          <p
-            className="text-stone-500/80 tracking-[0.4em] uppercase text-[10px] mb-3 font-semibold"
+      {/* ============================ HERO ============================ */}
+      <section className="relative z-10 px-6 pb-14 pt-32 sm:pt-40">
+        <div className="relative mx-auto max-w-6xl text-center">
+          <motion.p
+            {...heroIn(0)}
+            className="mb-3 text-[11px] font-semibold uppercase tracking-[0.4em] text-[#77BDEB]"
             style={{ fontFamily: "'Noto Sans JP', sans-serif" }}
           >
             運営チーム | Organizers
-          </p>
-          <h1
-            className="text-white mb-6 leading-tight font-extrabold font-sans uppercase tracking-wide"
+          </motion.p>
+
+          <motion.h1
+            {...heroIn(0.15)}
+            className="mb-5 font-semibold uppercase leading-[1.05] tracking-[0.06em] text-[#F5EBDD] [text-shadow:0_2px_28px_rgba(8,19,41,0.85)]"
             style={{
               fontFamily: "'Cormorant Garamond', serif",
-              fontSize: "clamp(2.5rem, 6vw, 4.5rem)",
+              fontSize: "clamp(2.5rem, 7vw, 5rem)",
             }}
           >
             The Organizers
-          </h1>
-          <p
-            className="text-stone-400 leading-relaxed text-md font-light max-w-xl mx-auto"
+          </motion.h1>
+
+          <motion.p
+            {...heroIn(0.3)}
+            className="mx-auto max-w-xl text-[15px] font-light leading-relaxed text-[#DCE6F5] [text-shadow:0_1px_14px_rgba(8,19,41,0.9)] sm:text-base"
             style={{ fontFamily: "'Noto Sans JP', sans-serif" }}
           >
             Meet the creative minds, planners, and developers who work behind
             the scenes to bring Harshtal 2026 to life.
-          </p>
-        </motion.div>
-      </div>
+          </motion.p>
 
-      {/* Main Grid Section */}
-      <div className="relative z-10 bg-[#0e100f] py-8 px-4 sm:px-6 pb-24 border-t border-white/5 shadow-[0_-30px_50px_rgba(14,16,15,0.95)]">
-        <div className="max-w-6xl mx-auto">
+          <motion.div {...heroIn(0.5)}>
+            <DiamondRule className="mt-8" />
+            <div className="mt-8 flex justify-center xl:absolute xl:bottom-0 xl:right-0 xl:mt-0">
+              <HeroMoonMark />
+            </div>
+          </motion.div>
+        </div>
+      </section>
+
+      {/* ======================== CORE / TEAMS ======================== */}
+      <section className="relative z-10 px-4 pb-24 sm:px-6">
+        <div className="mx-auto max-w-6xl">
           {teamSections.map((section) => (
             <div key={section.title} className="mb-20">
-              <motion.div
-                initial={{ opacity: 0, x: -20 }}
-                whileInView={{ opacity: 1, x: 0 }}
-                viewport={{ once: true }}
-                transition={{ duration: 0.6 }}
-                className="mb-10 border-l-2 pl-4 flex flex-col justify-start"
-                style={{ borderColor: FRAME_NAVY }}
-              >
-                <span
-                  className="text-[9px] font-semibold uppercase tracking-[0.25em] mb-1"
-                  style={{
-                    color: FRAME_GOLD,
-                    fontFamily: "'Noto Sans JP', sans-serif",
-                  }}
-                >
-                  {section.titleJp}
-                </span>
-                <h3
-                  className="text-white text-2xl sm:text-3xl font-extrabold font-sans tracking-wide uppercase"
-                  style={{ fontFamily: "'Josefin Sans', sans-serif" }}
-                >
-                  {section.title}
-                </h3>
-              </motion.div>
+              <SectionHeader title={section.title} titleJp={section.titleJp} />
 
               {section.title === "Core Committee" ? (
-                <div className="relative w-full py-4 sm:py-8">
-                  <div className="relative z-10 grid grid-cols-1 md:grid-cols-12 gap-8 lg:gap-10 items-start">
-                    {/* Left Column */}
-                    <motion.div
-                      initial={{ opacity: 0, y: 40 }}
-                      whileInView={{ opacity: 1, y: 0 }}
-                      viewport={{ once: true }}
-                      transition={{ duration: 0.7, delay: 0.1 }}
-                      className="md:col-span-3 flex flex-col gap-8 md:gap-14 justify-center pl-4 md:pl-0"
-                    >
-                      {section.members[1] && (
-                        <ArchitecturalMemberFrame {...section.members[1]} />
-                      )}
-                      {section.members[3] && (
-                        <ArchitecturalMemberFrame {...section.members[3]} />
-                      )}
-                    </motion.div>
+                <div className="relative w-full py-2 sm:py-6">
+                  {/* single vertical axis through the centre, desktop only */}
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 z-0 hidden lg:block"
+                  >
+                    <div className="absolute inset-y-0 left-1/2 w-px bg-gradient-to-b from-transparent via-[#315BCE]/35 to-transparent" />
+                  </div>
 
-                    {/* Featured Center Coordinator */}
-                    <motion.div
-                      initial={{ opacity: 0, scale: 0.9, y: 30 }}
-                      whileInView={{ opacity: 1, scale: 1, y: 0 }}
-                      viewport={{ once: true }}
-                      transition={{ duration: 0.8 }}
-                      className="md:col-span-6 my-2 md:my-0 pl-4 md:pl-0"
-                    >
-                      {section.members[0] && (
-                        <ArchitecturalMemberFrame
-                          {...section.members[0]}
-                          isFeatured={true}
-                        />
-                      )}
-                    </motion.div>
-
-                    {/* Right Column */}
-                    <motion.div
-                      initial={{ opacity: 0, y: 40 }}
-                      whileInView={{ opacity: 1, y: 0 }}
-                      viewport={{ once: true }}
-                      transition={{ duration: 0.7, delay: 0.2 }}
-                      className="md:col-span-3 flex flex-col gap-8 md:gap-14 justify-center pl-4 md:pl-0"
-                    >
-                      {section.members[2] && (
-                        <ArchitecturalMemberFrame {...section.members[2]} />
-                      )}
-                      {section.members[4] && (
-                        <ArchitecturalMemberFrame {...section.members[4]} />
-                      )}
-                    </motion.div>
+                  {/*
+                    Lead organizer centred on top, the heads level beneath.
+                    lg: 1 over 3. sm: featured on its own row, then 2 + 1 centred.
+                    <sm: single column. DOM order = reading order.
+                  */}
+                  <div className="relative z-10 grid grid-cols-1 items-start justify-items-center gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3 lg:gap-x-10 lg:gap-y-14">
+                    {section.members.map((member, i) => {
+                      const isLead = i === 0;
+                      const headCount = section.members.length - 1;
+                      const isLastOdd =
+                        !isLead && i === headCount && headCount % 2 === 1;
+                      return (
+                        <div
+                          key={member.name}
+                          className={`w-full ${
+                            isLead
+                              ? "sm:col-span-2 lg:col-span-3"
+                              : isLastOdd
+                                ? "sm:col-span-2 lg:col-span-1"
+                                : ""
+                          }`}
+                        >
+                          <ArchitecturalMemberFrame
+                            {...member}
+                            isFeatured={isLead}
+                            index={i}
+                          />
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 justify-items-center w-full">
+                <div className="grid w-full grid-cols-1 justify-items-center gap-6 sm:grid-cols-2 lg:grid-cols-3">
                   {section.members.map((member) => (
                     <TeamMemberCard key={member.name} {...member} />
                   ))}
@@ -762,7 +781,7 @@ export function TeamsPage() {
             </div>
           ))}
         </div>
-      </div>
+      </section>
     </div>
   );
 }
